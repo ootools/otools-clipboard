@@ -1,6 +1,6 @@
 # 剪贴板历史 / Clipboard History
 
-OTools 的本地文本与图片历史面板。插件通过宿主原生事件订阅后台保存历史；**不自行读取或写入系统剪贴板**，也不上传历史内容。复制回剪贴板由前端调用现有宿主 `copyText` / `copyImage` 能力。
+OTools 的文本与图片历史面板。后台通过宿主原生事件采集；当前开发版将历史存进宿主统一数据与附件存储，由宿主管理可选的历史同步。插件不自行写入系统剪贴板；手动复制仍调用宿主 `copyText` / `copyImage`。
 
 ## 正式发行版
 
@@ -10,15 +10,15 @@ v0.2.0 变化：**界面按功能重排**——命令栏只保留搜索唯一焦
 
 [v0.1.3](https://github.com/ootools/otools-clipboard/releases/tag/plugin-otools-clipboard-v0.1.3)（日期筛选 · 区间清空）、[v0.1.2](https://github.com/ootools/otools-clipboard/releases/tag/plugin-otools-clipboard-v0.1.2)（布局优化）、[v0.1.1](https://github.com/ootools/otools-clipboard/releases/tag/plugin-otools-clipboard-v0.1.1)（首个市场版本）与 [v0.1.0](https://github.com/ootools/otools-clipboard/releases/tag/plugin-otools-clipboard-v0.1.0)（开发预览）保持不变。
 
-## 使用与数据
+## 使用与数据（当前未发布源码）
 
-- 支持文本搜索、文本/图片筛选、置顶、详情、复制、删除、清空、暂停和保留策略。
-- 默认保留 500 条未置顶历史、30 天、256 MiB 内容预算。置顶免于条数/时间清理，但计入容量；空间不足只清理未置顶内容，无法容纳新增内容时报告 `storageFull`。
-- 同类型、同内容合并，保留首次时间和置顶状态，更新最后复制时间与次数。
-- 数据在宿主提供的 `<pluginDataDir>/clipboard/` 下：`history.sqlite3`（SQLite/WAL）和 `images/<hash>.png`。不会写插件安装目录。
-- 启动只由宿主建立基线，不导入启动前的剪贴板；暂停期间不采集，恢复不补录。
-- 需要实现 `host.events.started` / `clipboard.changed` 的 OTools **0.9.1或更新宿主**。包内与市场均声明 `minOtoolsVersion: "0.9.1"`，当前0.9.0应拒绝安装。
-- Linux 宿主 v1 支持 X11/XWayland；纯 Wayland 或无图形后端可能报告不支持/不可用。本地内容没有加密或密码识别保证，请按需要暂停或清空。
+- 文本、时间和置顶状态使用 `clipboard.history.v1`，图片使用统一附件；记录暂停和保留规则使用仅本机的 `clipboard.local.v1`。关掉面板仍可采集。
+- 首次打开后台存储时只读导入 `<pluginDataDir>/clipboard/history.sqlite3` 和旧 PNG，保留来源，不覆盖宿主已有记录或墓碑。缺图和超出记录大小限制的旧项目会提示未导入；补回缺图后可在下次启动重试。
+- 同类型、同内容在本机可见历史中合并；保留首次时间及置顶状态，更新最后复制时间与次数。不同设备独立采集同一内容可能出现不同条目。
+- 默认保留本机产生或导入的 500 条未置顶记录、30 天、256 MiB 有效内容。置顶计入内容量但不会自动删除。该预算不是实际磁盘配额，宿主可能为同步和冲突恢复保留不再出现在历史中的附件字节。
+- 在宿主主动启用 `clipboard.history.v1` 后，内容和删除才会同步。历史同步不会写入系统剪贴板。当前配套宿主源码另有默认关闭的「本机剪切板接力」：两台支持接力的 macOS、Windows 或 Linux 设备加入并解锁同一加密库后，各自在宿主加密同步设置开启，只接力新复制的文本和图片。暂停记录会暂停接力。真实双机尚未验收，且不保证识别密码或验证码。
+- 此分支的插件清单最低版本暂设为 **0.9.27**，且启动时需要探测实际宿主原生数据能力。不要在支持能力尚未随宿主发行前发布这版插件；已发的插件 v0.2.0 仍适用上面的旧版本说明。
+- 启动不采集已有系统剪贴板，恢复暂停也不会补录。Linux 接力支持具备 XFixes 的 X11，以及提供后台剪贴板 data-control 协议的单席位 Wayland。其他 Wayland 会话如可连接 XWayland，仍可保留 X11 历史采集，但不启用接力；无图形会话不可用。
 
 ## 本地开发
 
@@ -27,13 +27,13 @@ Node 22、pnpm 10.33.3、稳定 Rust 与 C 编译器（bundled SQLite）。默�
 ```bash
 pnpm install --frozen-lockfile
 pnpm --dir web run dev
-cargo test --locked --manifest-path native/Cargo.toml
+cargo test --locked --manifest-path native/Cargo.toml --features legacy-test-fixtures
 node scripts/build-native.mjs
 pnpm build:web
 node --test scripts/build.test.mjs scripts/packaging.test.mjs
 ```
 
-独立 `native/Cargo.toml` 不加入宿主 workspace。Rust `panic=unwind`，FFI 三导出沿用宿主缓冲区所有权约定，并使用当前 `ot-plugin-ffi` guard。vendored FFI 来源与授权缺口见 `vendor/host-crates/ot-plugin-ffi/PROVENANCE.txt`。
+独立 `native/Cargo.toml` 不加入宿主 workspace。Rust `panic=unwind`，FFI 的 invoke/free/on_event 沿用宿主缓冲区所有权约定，另导出 `otools_plugin_bind_data`，并使用当前 `ot-plugin-ffi` guard。vendored FFI 来源与授权缺口见 `vendor/host-crates/ot-plugin-ffi/PROVENANCE.txt`。
 
 ## 平台构建与打包
 

@@ -58,10 +58,12 @@ function parseStatus(value: unknown): ClipboardStatus {
   const operation = 'clipboard_status'
   if (!record(value) || typeof value.ready !== 'boolean' || typeof value.recording !== 'boolean' || typeof value.paused !== 'boolean' ||
     !natural(value.totalEntries) || !natural(value.storageBytes) || !natural(value.droppedEvents) ||
+    (value.legacyImportIncomplete !== undefined && typeof value.legacyImportIncomplete !== 'boolean') ||
     (value.lastError !== null && typeof value.lastError !== 'string') || typeof value.sourceStatus !== 'string') return malformed(operation)
   return {
     ready: value.ready, recording: value.recording, paused: value.paused, totalEntries: value.totalEntries,
     storageBytes: value.storageBytes, droppedEvents: value.droppedEvents,
+    ...(value.legacyImportIncomplete !== undefined ? { legacyImportIncomplete: value.legacyImportIncomplete } : {}),
     lastError: typeof value.lastError === 'string' ? value.lastError.slice(0, 240) : null, sourceStatus: value.sourceStatus,
   }
 }

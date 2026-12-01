@@ -1,3 +1,4 @@
+mod support;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use image::{codecs::png::PngEncoder, ImageEncoder};
 use otools_clipboard_native::{
@@ -34,6 +35,21 @@ fn invoke(dir: &TempDir, method: &str, payload: Value) -> Value {
     )
 }
 
+fn wait_ready(dir: &TempDir) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let status = invoke(dir, "clipboard_status", json!({}));
+        if status["data"]["ready"] == true {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "failed to become ready: {status}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
 #[test]
 fn ffi_started_capture_list_pause_stopped_and_reserved_shutdown_use_standard_buffers() {
     let _guard = FFI_LOCK.lock().unwrap_or_else(|error| error.into_inner());
@@ -42,6 +58,11 @@ fn ffi_started_capture_list_pause_stopped_and_reserved_shutdown_use_standard_buf
         json!({"method":"__otools_shutdown__"}),
     );
     let dir = TempDir::new().unwrap();
+    let unsupported = invoke(&dir, "clipboard_status", json!({}));
+    assert_eq!(unsupported["data"]["lastError"], "hostDataUnsupported");
+    assert!(!dir.path().join("clipboard").exists());
+    let (token, host) = support::host();
+    support::bind(&token);
     assert_eq!(
         call(
             otools_plugin_on_event,
@@ -79,9 +100,41 @@ fn ffi_started_capture_list_pause_stopped_and_reserved_shutdown_use_standard_buf
         ),
         json!({"ok":true,"data":{"accepted":true}})
     );
+    wait_ready(&dir);
     let page = invoke(&dir, "clipboard_list", json!({}));
     assert_eq!(page["ok"], true);
     assert_eq!(page["data"]["total"], 2);
+    assert!(!dir.path().join("clipboard").exists());
+    let id = page["data"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["kind"] == "text")
+        .unwrap()["id"]
+        .clone();
+    assert_eq!(
+        host.call(json!({"method":"get","type":support::KIND,"id":id}))
+            .unwrap()["data"]["text"],
+        "FFI literal"
+    );
+    let calls = || {
+        support::brokers()
+            .lock()
+            .unwrap()
+            .get(&token)
+            .unwrap()
+            .list_calls
+    };
+    let before = calls();
+    assert_eq!(
+        invoke(&dir, "clipboard_get", json!({"id":id}))["data"]["text"],
+        "FFI literal"
+    );
+    assert_eq!(
+        calls(),
+        before,
+        "a direct get must not enumerate history for usage statistics"
+    );
     assert!(page["data"]["items"]
         .as_array()
         .unwrap()
@@ -102,6 +155,11 @@ fn ffi_started_capture_list_pause_stopped_and_reserved_shutdown_use_standard_buf
         ),
         json!({"ok":true,"data":{"accepted":true}})
     );
+    assert_eq!(
+        invoke(&dir, "clipboard_list", json!({}))["error"],
+        "historyInitializing"
+    );
+    wait_ready(&dir);
     assert_eq!(
         invoke(&dir, "clipboard_list", json!({}))["data"]["total"],
         2

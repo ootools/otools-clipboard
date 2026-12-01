@@ -2,11 +2,11 @@
   "packid": "otools-clipboard",
   "uuid": "otools-clipboard",
   "version": "0.2.0",
-  "minOtoolsVersion": "0.9.1",
+  "minOtoolsVersion": "0.9.27",
   "displayName": "Clipboard History",
   "displayNameCN": "剪贴板历史",
   "developerName": "OTools",
-  "summary": "本地文本与图片剪贴板历史，支持搜索、置顶、暂停和保留策略。",
+  "summary": "保存文本与图片剪贴板历史，支持搜索、置顶、暂停，以及通过宿主按需同步。",
   "entry": "dist/index.html",
   "logo": "logo.svg",
   "devUrl": "http://127.0.0.1:6549",
@@ -17,6 +17,11 @@
   "inPluginPurchase": false,
   "key": ["剪贴板", "剪贴板历史", "clipboard", "history"],
   "screenshots": [],
+  "pluginData": {
+    "provides": ["clipboard.history.v1", "clipboard.local.v1"],
+    "consumes": [],
+    "localOnly": ["clipboard.local.v1"]
+  },
   "native": {
     "enabled": true,
     "autoReload": false,

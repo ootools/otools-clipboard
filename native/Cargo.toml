@@ -12,6 +12,9 @@ crate-type = ["cdylib", "rlib"]
 members = ["."]
 resolver = "2"
 
+[features]
+legacy-test-fixtures = []
+
 [dependencies]
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["png"] }

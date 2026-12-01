@@ -1,6 +1,8 @@
 use crate::event_sink::{Admission, Command, Mailbox, SharedState, Work};
 use crate::protocol::{unix_millis, Result, SettingsUpdate};
+#[cfg(feature = "legacy-test-fixtures")]
 use crate::store::Store;
+use crate::{host_data::HostData, unified_history::History};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::fs;
@@ -15,6 +17,7 @@ use std::time::{Duration, Instant};
 
 const COMMAND_TIMEOUT: Duration = Duration::from_millis(1700);
 const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(60);
+const HISTORY_POLL_INTERVAL: Duration = Duration::from_secs(3);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -93,7 +96,16 @@ struct Worker {
     stop_response: Option<Receiver<Result<Value>>>,
 }
 
+#[derive(Clone)]
+enum Backend {
+    Host(HostData),
+    Unbound,
+    #[cfg(feature = "legacy-test-fixtures")]
+    LegacyFixture,
+}
+
 pub struct Runtime {
+    backend: Backend,
     worker: Mutex<Option<Worker>>,
     shared: Arc<Mutex<SharedState>>,
     admission: Arc<Admission>,
@@ -107,7 +119,21 @@ impl Default for Runtime {
 
 impl Runtime {
     pub fn new() -> Self {
+        Self::with_backend(Backend::Unbound)
+    }
+
+    pub fn with_host_data(host: HostData) -> Self {
+        Self::with_backend(Backend::Host(host))
+    }
+
+    #[cfg(feature = "legacy-test-fixtures")]
+    pub fn legacy_fixture() -> Self {
+        Self::with_backend(Backend::LegacyFixture)
+    }
+
+    fn with_backend(backend: Backend) -> Self {
         Self {
+            backend,
             worker: Mutex::new(None),
             shared: Arc::new(Mutex::new(SharedState::default())),
             admission: Arc::new(Admission::default()),
@@ -149,8 +175,23 @@ impl Runtime {
             if worker.stopping {
                 return Err("runtimeStopping".into());
             }
+            if matches!(self.backend, Backend::Host(_)) && start.is_some() {
+                self.admit_start(start, true)?;
+                return Ok(worker.sink.clone());
+            }
             if let Some(startup) = worker.startup.take() {
-                match startup.recv_timeout(COMMAND_TIMEOUT) {
+                let result = if matches!(self.backend, Backend::Host(_)) {
+                    match startup.try_recv() {
+                        Ok(result) => Ok(result),
+                        Err(mpsc::TryRecvError::Empty) => Err(mpsc::RecvTimeoutError::Timeout),
+                        Err(mpsc::TryRecvError::Disconnected) => {
+                            Err(mpsc::RecvTimeoutError::Disconnected)
+                        }
+                    }
+                } else {
+                    startup.recv_timeout(COMMAND_TIMEOUT)
+                };
+                match result {
                     Ok(Ok(_)) => {}
                     Ok(Err(error)) => {
                         worker.stopping = true;
@@ -158,7 +199,12 @@ impl Runtime {
                     }
                     Err(mpsc::RecvTimeoutError::Timeout) => {
                         worker.startup = Some(startup);
-                        return Err("initializationTimeout".into());
+                        return Err(if matches!(self.backend, Backend::Host(_)) {
+                            "historyInitializing"
+                        } else {
+                            "initializationTimeout"
+                        }
+                        .into());
                     }
                     Err(_) => return Err("runtimeUnavailable".into()),
                 }
@@ -169,12 +215,17 @@ impl Runtime {
                 .unwrap_or_else(|error| error.into_inner())
                 .ready;
             return if ready {
-                self.admit_start(start)?;
+                self.admit_start(start, false)?;
                 Ok(worker.sink.clone())
             } else {
                 Err("runtimeUnavailable".into())
             };
         }
+        if matches!(self.backend, Backend::Unbound) {
+            return Err("hostDataUnsupported".into());
+        }
+        let background_start = matches!(self.backend, Backend::Host(_));
+        let from_events = start.is_some();
         let root = canonical_root(raw_root)?;
         let sink = Arc::new(Mailbox::default());
         let (sender, receiver) = mpsc::channel();
@@ -183,20 +234,45 @@ impl Runtime {
                 .shared
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
+            let subscribed = self.admission.active.load(Ordering::SeqCst);
+            if subscribed && shared.root.as_ref() != Some(&root) {
+                return Err("dataRootChanged".into());
+            }
             shared.root = Some(root.clone());
             shared.sink = Some(sink.clone());
-            shared.source_status = "idle".into();
-            shared.source_error = None;
+            if !subscribed {
+                shared.source_status = "idle".into();
+                shared.source_error = None;
+            }
             shared.ready = false;
+            shared.storage_error = None;
+            shared.initializing = background_start;
         }
         let thread_sink = sink.clone();
         let shared = self.shared.clone();
         let admission = self.admission.clone();
+        if background_start {
+            self.admit_start(start.clone(), true)?;
+        }
         let thread_root = root.clone();
+        let backend = self.backend.clone();
         let join = thread::Builder::new()
             .name("otools-clipboard-storage".into())
-            .spawn(move || storage_worker(thread_root, thread_sink, shared, admission, sender))
-            .map_err(|_| "workerSpawnFailed")?;
+            .spawn(move || {
+                storage_worker(backend, thread_root, thread_sink, shared, admission, sender)
+            })
+            .map_err(|_| {
+                if background_start {
+                    self.admission.active.store(false, Ordering::SeqCst);
+                }
+                let mut shared = self
+                    .shared
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                shared.initializing = false;
+                shared.sink = None;
+                "workerSpawnFailed"
+            })?;
         *guard = Some(Worker {
             root,
             sink: sink.clone(),
@@ -205,9 +281,19 @@ impl Runtime {
             stopping: false,
             stop_response: None,
         });
+        if background_start {
+            if let Some(worker) = guard.as_mut() {
+                worker.startup = Some(receiver);
+            }
+            return if from_events {
+                Ok(sink)
+            } else {
+                Err("historyInitializing".into())
+            };
+        }
         match receiver.recv_timeout(COMMAND_TIMEOUT) {
             Ok(Ok(_)) => {
-                self.admit_start(start)?;
+                self.admit_start(start, false)?;
                 Ok(sink)
             }
             Ok(Err(error)) => {
@@ -226,7 +312,7 @@ impl Runtime {
         }
     }
 
-    fn admit_start(&self, start: Option<StartRequest>) -> Result<()> {
+    fn admit_start(&self, start: Option<StartRequest>, pending: bool) -> Result<()> {
         let Some(start) = start else {
             return Ok(());
         };
@@ -242,7 +328,7 @@ impl Runtime {
             }
             return Ok(());
         }
-        if !shared.ready {
+        if !pending && !shared.ready {
             return Err("runtimeUnavailable".into());
         }
         shared.session_id = Some(start.session_id);
@@ -287,6 +373,35 @@ impl Runtime {
             }
             return Err("hostContextUnavailable".into());
         };
+        // The host polls invalidations while the worker migrates (and after a
+        // failed initialization). Polling must not itself restart the worker.
+        if envelope.method == "poll_events" && matches!(self.backend, Backend::Host(_)) {
+            let mut shared = self
+                .shared
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if shared
+                .root
+                .as_ref()
+                .is_some_and(|path| !same_root(root, path))
+            {
+                return Err("dataRootChanged".into());
+            }
+            return Ok(shared.poll());
+        }
+        if envelope.method == "clipboard_status" && matches!(self.backend, Backend::Host(_)) {
+            let shared = self
+                .shared
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if shared
+                .root
+                .as_ref()
+                .is_some_and(|path| same_root(root, path))
+            {
+                return Ok(shared.status(&self.admission));
+            }
+        }
         let sink = match self.ensure_store(root) {
             Ok(sink) => sink,
             Err(error) => {
@@ -447,7 +562,13 @@ impl Runtime {
                     self.shutdown()?;
                     return Ok(json!({"accepted":true}));
                 }
-                let sink = shared.sink.clone().ok_or("runtimeUnavailable")?;
+                let Some(sink) = shared.sink.clone() else {
+                    // Initialization failed. Do not fail the host subscription;
+                    // recovery may restart storage for this same event session.
+                    self.admission.dropped.fetch_add(1, Ordering::Relaxed);
+                    shared.status_invalidation = true;
+                    return Ok(json!({"accepted":true}));
+                };
                 drop(shared);
                 sink.capture(envelope.payload, envelope.timestamp, &self.admission)?;
                 Ok(json!({"accepted":true}))
@@ -459,6 +580,7 @@ impl Runtime {
     pub fn shutdown(&self) -> Result<()> {
         let mut guard = self.worker.try_lock().map_err(|_| "runtimeBusy")?;
         let Some(worker) = guard.as_mut() else {
+            self.admission.active.store(false, Ordering::SeqCst);
             return Ok(());
         };
         if !worker.stopping {
@@ -473,6 +595,7 @@ impl Runtime {
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
             shared.ready = false;
+            shared.initializing = false;
             shared.status_invalidation = true;
         }
         if let Some(receiver) = worker.stop_response.take() {
@@ -518,15 +641,91 @@ impl Drop for Runtime {
     }
 }
 
+enum WorkerStore {
+    Unified(History),
+    #[cfg(feature = "legacy-test-fixtures")]
+    LegacyFixture(Store),
+}
+
+impl WorkerStore {
+    fn open(backend: Backend, root: &Path, _now: u64, sink: &Mailbox) -> Result<Self> {
+        match backend {
+            Backend::Host(host) => {
+                History::open_cancellable(host, root, || sink.is_stopping()).map(Self::Unified)
+            }
+            Backend::Unbound => Err("hostDataUnsupported".into()),
+            #[cfg(feature = "legacy-test-fixtures")]
+            Backend::LegacyFixture => Store::open(root, _now).map(Self::LegacyFixture),
+        }
+    }
+    fn settings(&self) -> &crate::protocol::Settings {
+        match self {
+            Self::Unified(store) => store.settings(),
+            #[cfg(feature = "legacy-test-fixtures")]
+            Self::LegacyFixture(store) => store.settings(),
+        }
+    }
+    fn stats(&self) -> Result<(u64, u64)> {
+        match self {
+            Self::Unified(store) => store.stats(),
+            #[cfg(feature = "legacy-test-fixtures")]
+            Self::LegacyFixture(store) => store.stats(),
+        }
+    }
+    fn command(&mut self, method: &str, payload: Value, now: u64) -> Result<Value> {
+        match self {
+            Self::Unified(store) => store.command(method, payload, now),
+            #[cfg(feature = "legacy-test-fixtures")]
+            Self::LegacyFixture(store) => store.command(method, payload, now),
+        }
+    }
+    fn capture(&mut self, payload: Value, now: u64) -> Result<bool> {
+        match self {
+            Self::Unified(store) => store.capture(payload, now),
+            #[cfg(feature = "legacy-test-fixtures")]
+            Self::LegacyFixture(store) => store.capture(payload, now),
+        }
+    }
+    fn maintain(&mut self, now: u64) -> Result<bool> {
+        match self {
+            Self::Unified(store) => store.maintain(now),
+            #[cfg(feature = "legacy-test-fixtures")]
+            Self::LegacyFixture(store) => store.maintain(now),
+        }
+    }
+    fn flush(&mut self) -> Result<()> {
+        match self {
+            Self::Unified(_) => Ok(()),
+            #[cfg(feature = "legacy-test-fixtures")]
+            Self::LegacyFixture(store) => store.flush(),
+        }
+    }
+    fn poll_changed(&mut self) -> Result<bool> {
+        match self {
+            Self::Unified(store) => store.poll_changed(),
+            #[cfg(feature = "legacy-test-fixtures")]
+            Self::LegacyFixture(_) => Ok(false),
+        }
+    }
+    fn import_warning(&self) -> bool {
+        match self {
+            Self::Unified(store) => store.import_warning(),
+            #[cfg(feature = "legacy-test-fixtures")]
+            Self::LegacyFixture(_) => false,
+        }
+    }
+}
+
 fn refresh(
-    store: &Store,
+    store: &WorkerStore,
     shared: &Arc<Mutex<SharedState>>,
     admission: &Admission,
     error: Option<String>,
     changed: bool,
     pause_epoch: Option<u64>,
+    read_stats: bool,
 ) {
-    let stats = store.stats();
+    let stats = read_stats.then(|| store.stats());
     let mut shared = shared.lock().unwrap_or_else(|error| error.into_inner());
     let before = shared.status(admission);
     shared.settings = store.settings().clone();
@@ -535,34 +734,39 @@ fn refresh(
             .paused
             .store(store.settings().paused, Ordering::SeqCst);
     }
-    match stats {
-        Ok((total, bytes)) => {
+    let stats_error = match stats {
+        Some(Ok((total, bytes))) => {
             shared.total_entries = total;
             shared.storage_bytes = bytes;
-            if let Some(error) = error {
-                shared.storage_error = Some(error);
-            } else if changed {
-                shared.storage_error = None;
-            }
+            None
         }
-        Err(error) => shared.storage_error = Some(error),
+        Some(Err(error)) => Some(error),
+        None => None,
+    };
+    if let Some(error) = error.or(stats_error) {
+        shared.storage_error = Some(error);
+    } else if changed {
+        shared.storage_error = None;
     }
     shared.status_invalidation |= shared.status(admission) != before || changed;
     shared.changed_invalidation |= changed;
 }
 
 fn storage_worker(
+    backend: Backend,
     root: PathBuf,
     sink: Arc<Mailbox>,
     shared: Arc<Mutex<SharedState>>,
     admission: Arc<Admission>,
     startup: mpsc::Sender<Result<Value>>,
 ) {
-    let mut store = match guarded(|| Store::open(&root, unix_millis())) {
+    let mut store = match guarded(|| WorkerStore::open(backend, &root, unix_millis(), &sink)) {
         Ok(store) => store,
         Err(error) => {
             let mut state = shared.lock().unwrap_or_else(|error| error.into_inner());
             state.ready = false;
+            state.initializing = false;
+            state.sink = None;
             state.storage_error = Some(error.clone());
             state.status_invalidation = true;
             let _ = startup.send(Err(error));
@@ -572,13 +776,27 @@ fn storage_worker(
     admission
         .paused
         .store(store.settings().paused, Ordering::SeqCst);
-    refresh(&store, &shared, &admission, None, false, None);
-    shared
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .ready = true;
+    let baseline_error = store.poll_changed().err();
+    refresh(
+        &store,
+        &shared,
+        &admission,
+        baseline_error,
+        false,
+        None,
+        true,
+    );
+    {
+        let mut state = shared.lock().unwrap_or_else(|error| error.into_inner());
+        state.ready = !sink.is_stopping();
+        state.initializing = false;
+        state.changed_invalidation |= state.ready;
+        state.import_warning = store.import_warning();
+        state.status_invalidation = true;
+    }
     let _ = startup.send(Ok(json!({"ready":true})));
     let mut maintained = Instant::now();
+    let mut polled = Instant::now();
     loop {
         match sink.next(Duration::from_millis(250)) {
             Some(Work::Capture(event)) => {
@@ -594,8 +812,12 @@ fn storage_worker(
                 }
                 let result = guarded(|| store.capture(event.payload, event.timestamp));
                 match result {
-                    Ok(changed) => refresh(&store, &shared, &admission, None, changed, None),
-                    Err(error) => refresh(&store, &shared, &admission, Some(error), false, None),
+                    Ok(changed) => {
+                        refresh(&store, &shared, &admission, None, changed, None, changed)
+                    }
+                    Err(error) => {
+                        refresh(&store, &shared, &admission, Some(error), false, None, false)
+                    }
                 }
             }
             Some(Work::Command(command)) => {
@@ -607,6 +829,7 @@ fn storage_worker(
                         None,
                         false,
                         command.pause_epoch,
+                        false,
                     );
                     let _ = command.response.send(Err("commandTimeout".into()));
                     continue;
@@ -652,6 +875,7 @@ fn storage_worker(
                             .cloned(),
                         changed,
                         command.pause_epoch,
+                        changed,
                     );
                 }
                 let _ = command.response.send(result);
@@ -672,25 +896,33 @@ fn storage_worker(
             }
             None => {}
         }
-        if maintained.elapsed() >= MAINTENANCE_INTERVAL {
+        if !sink.is_stopping() && polled.elapsed() >= HISTORY_POLL_INTERVAL {
+            match guarded(|| store.poll_changed()) {
+                Ok(true) => refresh(&store, &shared, &admission, None, true, None, true),
+                Ok(false) => {}
+                Err(error) => refresh(&store, &shared, &admission, Some(error), false, None, false),
+            }
+            polled = Instant::now();
+        }
+        if !sink.is_stopping() && maintained.elapsed() >= MAINTENANCE_INTERVAL {
             let result = guarded(|| store.maintain(unix_millis()));
             match result {
-                Ok(changed) => refresh(&store, &shared, &admission, None, changed, None),
-                Err(error) => refresh(&store, &shared, &admission, Some(error), false, None),
+                Ok(changed) => refresh(&store, &shared, &admission, None, changed, None, changed),
+                Err(error) => refresh(&store, &shared, &admission, Some(error), false, None, false),
             }
             maintained = Instant::now();
         }
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "legacy-test-fixtures"))]
 mod lifecycle_tests {
     use super::*;
 
     #[test]
     fn started_store_admission_is_atomic_with_worker_lifecycle() {
         let root = tempfile::TempDir::new().unwrap();
-        let runtime = Runtime::new();
+        let runtime = Runtime::legacy_fixture();
         runtime
             .ensure_store_for(
                 root.path().to_str().unwrap(),

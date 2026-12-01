@@ -1,17 +1,36 @@
 mod content;
 mod event_sink;
 pub mod ffi;
+pub mod host_data;
+mod legacy_history;
 mod panic_guard;
 pub mod protocol;
 pub mod runtime;
 pub mod store;
+pub mod unified_history;
 
+use host_data::{HostData, NativeDataApi};
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 
+static HOST_DATA: OnceLock<HostData> = OnceLock::new();
+
+/// # Safety
+/// The host must supply a readable ABI descriptor, valid token and live callbacks.
+#[no_mangle]
+pub unsafe extern "C" fn otools_plugin_bind_data(api: *const NativeDataApi) {
+    if let Ok(host) = HostData::from_api(api) {
+        let _ = HOST_DATA.set(host);
+    }
+}
+
 fn runtime() -> &'static runtime::Runtime {
-    static RUNTIME: OnceLock<runtime::Runtime> = OnceLock::new();
-    RUNTIME.get_or_init(runtime::Runtime::new)
+    static BOUND: OnceLock<runtime::Runtime> = OnceLock::new();
+    static UNBOUND: OnceLock<runtime::Runtime> = OnceLock::new();
+    match HOST_DATA.get() {
+        Some(host) => BOUND.get_or_init(|| runtime::Runtime::with_host_data(host.clone())),
+        None => UNBOUND.get_or_init(runtime::Runtime::new),
+    }
 }
 
 #[no_mangle]

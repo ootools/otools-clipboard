@@ -1,3 +1,4 @@
+#![cfg(feature = "legacy-test-fixtures")]
 use otools_clipboard_native::runtime::Runtime;
 use rusqlite::Connection;
 use serde_json::{json, Value};
@@ -56,7 +57,7 @@ fn started(runtime: &Runtime, dir: &TempDir) {
 #[test]
 fn delayed_host_event_from_paused_interval_is_not_backfilled_after_resume() {
     let dir = TempDir::new().unwrap();
-    let runtime = Runtime::new();
+    let runtime = Runtime::legacy_fixture();
     started(&runtime, &dir);
     invoke(
         &runtime,
@@ -96,7 +97,7 @@ fn delayed_host_event_from_paused_interval_is_not_backfilled_after_resume() {
 #[test]
 fn stale_ids_and_invalid_read_arguments_do_not_change_recording_health() {
     let dir = TempDir::new().unwrap();
-    let runtime = Runtime::new();
+    let runtime = Runtime::legacy_fixture();
     started(&runtime, &dir);
     for (method, payload, expected) in [
         (
@@ -125,7 +126,7 @@ fn stale_ids_and_invalid_read_arguments_do_not_change_recording_health() {
 
 #[test]
 fn missing_host_context_is_unavailable_and_never_creates_storage() {
-    let runtime = Runtime::new();
+    let runtime = Runtime::legacy_fixture();
     let status = runtime
         .invoke(json!({"method":"clipboard_status","payload":{},"pluginDir":"/irrelevant"}))
         .unwrap();
@@ -143,7 +144,7 @@ fn missing_host_context_is_unavailable_and_never_creates_storage() {
 #[test]
 fn ui_invoke_initializes_store_but_cannot_start_recording() {
     let dir = TempDir::new().unwrap();
-    let runtime = Runtime::new();
+    let runtime = Runtime::legacy_fixture();
     assert_eq!(
         invoke(&runtime, &dir, "clipboard_list", json!({}))["total"],
         0
@@ -176,7 +177,7 @@ fn ui_invoke_initializes_store_but_cannot_start_recording() {
 fn started_is_canonical_idempotent_and_root_changes_require_joined_stop() {
     let dir = TempDir::new().unwrap();
     let other = TempDir::new().unwrap();
-    let runtime = Runtime::new();
+    let runtime = Runtime::legacy_fixture();
     started(&runtime, &dir);
     runtime
         .on_event(envelope(&dir, "clipboard.changed", 3, text("persist")))
@@ -210,7 +211,7 @@ fn started_is_canonical_idempotent_and_root_changes_require_joined_stop() {
 #[test]
 fn stop_flushes_accepted_data_and_restart_keeps_paused_setting() {
     let dir = TempDir::new().unwrap();
-    let runtime = Runtime::new();
+    let runtime = Runtime::legacy_fixture();
     started(&runtime, &dir);
     runtime
         .on_event(envelope(&dir, "clipboard.changed", 3, text("flush this")))
@@ -218,7 +219,7 @@ fn stop_flushes_accepted_data_and_restart_keeps_paused_setting() {
     runtime
         .on_event(envelope(&dir, "host.events.stopped", 4, json!({})))
         .unwrap();
-    let other = Runtime::new();
+    let other = Runtime::legacy_fixture();
     assert_eq!(
         invoke(&other, &dir, "clipboard_list", json!({}))["total"],
         1
@@ -247,7 +248,7 @@ fn stop_flushes_accepted_data_and_restart_keeps_paused_setting() {
 #[test]
 fn global_sequence_gaps_do_not_claim_real_dropped_events() {
     let dir = TempDir::new().unwrap();
-    let runtime = Runtime::new();
+    let runtime = Runtime::legacy_fixture();
     started(&runtime, &dir);
     runtime
         .on_event(envelope(
@@ -265,7 +266,7 @@ fn global_sequence_gaps_do_not_claim_real_dropped_events() {
 #[test]
 fn source_status_is_safe_and_poll_events_contains_only_invalidations() {
     let dir = TempDir::new().unwrap();
-    let runtime = Runtime::new();
+    let runtime = Runtime::legacy_fixture();
     started(&runtime, &dir);
     runtime
         .on_event(envelope(
@@ -309,7 +310,7 @@ fn source_status_is_safe_and_poll_events_contains_only_invalidations() {
 #[test]
 fn read_commands_do_not_emit_status_invalidation_loops() {
     let dir = TempDir::new().unwrap();
-    let runtime = Runtime::new();
+    let runtime = Runtime::legacy_fixture();
     started(&runtime, &dir);
     runtime
         .on_event(envelope(
@@ -336,7 +337,7 @@ fn read_commands_do_not_emit_status_invalidation_loops() {
 #[test]
 fn capacity_error_survives_reads_until_capacity_or_capture_recovers() {
     let dir = TempDir::new().unwrap();
-    let runtime = Runtime::new();
+    let runtime = Runtime::legacy_fixture();
     started(&runtime, &dir);
     invoke(
         &runtime,
@@ -366,7 +367,7 @@ fn capacity_error_survives_reads_until_capacity_or_capture_recovers() {
 #[test]
 fn invalid_events_and_sequence_replays_are_rejected_without_content() {
     let dir = TempDir::new().unwrap();
-    let runtime = Runtime::new();
+    let runtime = Runtime::legacy_fixture();
     started(&runtime, &dir);
     let mut schema = envelope(&dir, "clipboard.changed", 3, text("private"));
     schema["schemaVersion"] = json!(2);
@@ -393,7 +394,7 @@ fn invalid_events_and_sequence_replays_are_rejected_without_content() {
 #[test]
 fn callback_does_not_wait_on_busy_sqlite_writer_and_queue_drops_are_observable() {
     let dir = TempDir::new().unwrap();
-    let runtime = Runtime::new();
+    let runtime = Runtime::legacy_fixture();
     started(&runtime, &dir);
     let db = Connection::open(dir.path().join("clipboard/history.sqlite3")).unwrap();
     db.execute_batch("BEGIN IMMEDIATE").unwrap();
@@ -431,7 +432,7 @@ fn callback_does_not_wait_on_busy_sqlite_writer_and_queue_drops_are_observable()
 #[test]
 fn byte_bounded_queue_drops_even_below_count_limit() {
     let dir = TempDir::new().unwrap();
-    let runtime = Runtime::new();
+    let runtime = Runtime::legacy_fixture();
     started(&runtime, &dir);
     let db = Connection::open(dir.path().join("clipboard/history.sqlite3")).unwrap();
     db.execute_batch("BEGIN IMMEDIATE").unwrap();
@@ -457,7 +458,7 @@ fn byte_bounded_queue_drops_even_below_count_limit() {
 #[test]
 fn pause_epoch_drops_pre_pause_queue_even_after_resume() {
     let dir = TempDir::new().unwrap();
-    let runtime = Arc::new(Runtime::new());
+    let runtime = Arc::new(Runtime::legacy_fixture());
     started(&runtime, &dir);
     let db = Connection::open(dir.path().join("clipboard/history.sqlite3")).unwrap();
     db.execute_batch("BEGIN IMMEDIATE").unwrap();
@@ -536,7 +537,7 @@ fn pause_epoch_drops_pre_pause_queue_even_after_resume() {
 #[test]
 fn shutdown_timeout_retains_writer_and_rejects_restart_until_joined() {
     let dir = TempDir::new().unwrap();
-    let runtime = Runtime::new();
+    let runtime = Runtime::legacy_fixture();
     started(&runtime, &dir);
     let db = Connection::open(dir.path().join("clipboard/history.sqlite3")).unwrap();
     db.execute_batch("BEGIN IMMEDIATE").unwrap();
@@ -569,7 +570,7 @@ fn shutdown_timeout_retains_writer_and_rejects_restart_until_joined() {
 #[test]
 fn timed_out_pending_command_does_not_later_persist_settings() {
     let dir = TempDir::new().unwrap();
-    let runtime = Runtime::new();
+    let runtime = Runtime::legacy_fixture();
     started(&runtime, &dir);
     let db = Connection::open(dir.path().join("clipboard/history.sqlite3")).unwrap();
     db.execute_batch("BEGIN IMMEDIATE").unwrap();
@@ -597,7 +598,7 @@ fn corruption_returns_safe_status_and_started_never_acks_ready() {
     fs::create_dir_all(dir.path().join("clipboard")).unwrap();
     let file = dir.path().join("clipboard/history.sqlite3");
     fs::write(&file, b"private corrupt DB").unwrap();
-    let runtime = Runtime::new();
+    let runtime = Runtime::legacy_fixture();
     assert_eq!(
         runtime
             .on_event(envelope(&dir, "host.events.started", 1, json!({})))
@@ -613,7 +614,7 @@ fn corruption_returns_safe_status_and_started_never_acks_ready() {
 #[test]
 fn concurrent_shutdown_is_idempotent_and_cannot_spawn_duplicate_writer() {
     let dir = TempDir::new().unwrap();
-    let runtime = Arc::new(Runtime::new());
+    let runtime = Arc::new(Runtime::legacy_fixture());
     started(&runtime, &dir);
     for seq in 3..13 {
         runtime

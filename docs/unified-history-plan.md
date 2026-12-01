@@ -1,0 +1,23 @@
+# Clipboard unified history plan
+
+Use native v1 capability binding on the existing storage worker; do not relay through the UI or open a second writable database on capability failure. Keep the existing UI IPC contract. The host sync toggle for `clipboard.history.v1` remains opt-in. `clipboard.local.v1` contains device settings and import metadata, declared localOnly. Clipboard handoff is a separate phase: no OS writes, background sync scheduling or historical replay in this phase.
+
+- [x] Pin the independent v1 callback adapter with synthetic callback tests, including copied token ownership, bounded envelopes, structured safe errors and unsupported capability behavior.
+- [x] Implement create-only, retryable legacy history import from read-only SQLite and existing PNGs. Preserve UUIDs, timestamps and pins; existing records/tombstones win. Keep the source untouched. Image import uses a hidden, content-free pending parent plus CAS; an interrupted import can be completed only if its local marker still matches. Receipt is local-only and written last. Never delete a readable source because import did not fit the broker record size. Validate actual encoded size before put.
+- [x] Use broker-backed history in the native worker; keep capture, filter/get/thumbnail, pin/remove/clear and pause. Avoid loading PNG bytes for lists. Protect automatic retention from removing other devices’ rows: only automatically prune records originated/imported locally; explicit deletion can roam. Update existing labels/docs appropriately. Verify snapshot paging under resync and remote refresh without authoritative browser state.
+- [x] Exercise exported FFI/event entry points with a synthetic host callback, validate the local native build, and verify history replay through the host sync engine. Actual host installation and physical devices are separate acceptance gates.
+
+### Review fix pass
+
+- Conflict restore uses the broker envelope ID; an unavailable legacy PNG must not prevent healthy history or new captures from opening. Both have RED → GREEN regressions.
+- Raise the source package's host floor past the last incapable release (`0.9.27`, provisional until that host ships). Keep capability probing; do not publish either package here.
+- Retire abandoned live-capture placeholders on restart using the local marker and exact revision; do not retire remote or legacy placeholders. Prioritize preventing hidden unfinished records and duplicate staged bindings; blobs needed by sync or recovery are never erased by the plugin.
+- Avoid full-body transfers for stats, retention, the idle checkpoint, empty-search list and capture dedup. Extend the same broker list with optional top-level field omission rather than introducing a second index/database. Actual full-text search can still read full bodies.
+- Do not report the live content budget as a disk quota. The shared attachment system can retain bytes for synchronization/recovery; no plugin-side physical deletion. Lifecycle contention must never acknowledge a fake stop or start a second writer.
+
+### Acceptance and scope boundaries (2026-12-01)
+
+- `cargo test --offline --locked --manifest-path native/Cargo.toml --features legacy-test-fixtures`: 62 passed, including the default broker-backed FFI path and eight unified-history tests. The legacy fixture feature exercises existing lifecycle behavior; it is not compiled into the release artifact. Vue: 81 tests, scoped typecheck and production build passed. macOS arm64 release build and all four ABI symbols verified.
+- Host scoped tests: 16 native data and 12 attachment tests passed. The clipboard-specific two-device in-memory remote fixture confirmed opt-in text/PNG replay, local settings/origin isolation, no replay re-upload and deletion propagation. Builds/tests use synthetic data and do not start the real host or read its profile.
+- Review disposition: conflict copy, missing-image startup, placeholder cleanup, reuse of an identical staged attachment, light metadata replies, and busy-lock admission have covering tests. The source-only manifest is gated at provisional 0.9.27 and still probes features. A content-free pending marker can be observed by concurrent history sync until its final CAS or cleanup; the receiver ignores it. Physical attachment reclamation is a host retention/GC concern, not a plugin disk-quota promise. A blocked local filesystem operation can still exceed the shutdown deadline; the worker does not falsely acknowledge its stop.
+- Actual host installation, real WebDAV, physical two-device use, Windows/Linux runtime, and a future package release are unverified. No clipboard handoff, automatic sync scheduling, or system-clipboard write was started in this phase. No commit/push/release.

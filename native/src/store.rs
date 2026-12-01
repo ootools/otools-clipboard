@@ -16,10 +16,10 @@ use std::time::Duration;
 use uuid::Uuid;
 
 const DAY_MS: u64 = 86_400_000;
-const FIELDS: &str =
+pub(crate) const FIELDS: &str =
     "id,kind,hash,preview,byte_size,width,height,created_at,last_copied_at,copy_count,pinned";
 
-fn database_error(error: rusqlite::Error) -> String {
+pub(crate) fn database_error(error: rusqlite::Error) -> String {
     match error.sqlite_error_code() {
         Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) => "databaseCorrupt",
         Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => "databaseBusy",
@@ -40,7 +40,7 @@ fn safe_dir(path: &Path) -> Result<()> {
     }
 }
 
-fn safe_file(path: &Path) -> Result<bool> {
+pub(crate) fn safe_file(path: &Path) -> Result<bool> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.is_symlink() || !metadata.is_file() => Err("invalidPath".into()),
         Ok(_) => Ok(true),
@@ -49,7 +49,7 @@ fn safe_file(path: &Path) -> Result<bool> {
     }
 }
 
-fn item(row: &Row<'_>) -> rusqlite::Result<HistoryItem> {
+pub(crate) fn item(row: &Row<'_>) -> rusqlite::Result<HistoryItem> {
     Ok(HistoryItem {
         id: row.get(0)?,
         kind: row.get(1)?,

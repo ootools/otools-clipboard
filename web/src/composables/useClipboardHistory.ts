@@ -231,7 +231,7 @@ export function useClipboardHistory(api: ClipboardApi, options: HistoryOptions =
           const needsStatus = statusDirty
           contentDirty = statusDirty = false
           if (needsContent && searchTimer === undefined) void refresh()
-          if (needsStatus) { void refreshStatus(); if (!busy.value) void loadSettings() }
+          if (needsStatus) { void refreshStatus(); if (!busy.value && (needsContent || status.value?.ready)) void loadSettings() }
         }, 100)
       })
       if (disposed) await stop()

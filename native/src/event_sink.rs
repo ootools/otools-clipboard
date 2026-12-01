@@ -84,6 +84,13 @@ fn payload_bytes(value: &Value) -> usize {
 }
 
 impl Mailbox {
+    pub fn is_stopping(&self) -> bool {
+        self.queue
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .stopping
+    }
+
     pub fn capture(&self, payload: Value, timestamp: u64, admission: &Admission) -> Result<()> {
         let bytes = payload_bytes(&payload);
         let mut queue = self.queue.lock().unwrap_or_else(|error| error.into_inner());
@@ -195,10 +202,12 @@ impl Mailbox {
 
 pub struct SharedState {
     pub ready: bool,
+    pub initializing: bool,
     pub settings: Settings,
     pub total_entries: u64,
     pub storage_bytes: u64,
     pub storage_error: Option<String>,
+    pub import_warning: bool,
     pub source_error: Option<String>,
     pub source_status: String,
     pub source_dropped: u64,
@@ -214,10 +223,12 @@ impl Default for SharedState {
     fn default() -> Self {
         Self {
             ready: false,
+            initializing: false,
             settings: Settings::default(),
             total_entries: 0,
             storage_bytes: 0,
             storage_error: None,
+            import_warning: false,
             source_error: None,
             source_status: "unavailable".into(),
             source_dropped: 0,
@@ -233,7 +244,13 @@ impl Default for SharedState {
 
 impl SharedState {
     pub fn status(&self, admission: &Admission) -> Value {
-        let error = self.storage_error.as_ref().or(self.source_error.as_ref());
+        let error = if self.initializing {
+            Some("historyInitializing")
+        } else {
+            self.storage_error
+                .as_deref()
+                .or(self.source_error.as_deref())
+        };
         json!({
             "ready":self.ready,
             "recording":self.ready && admission.active.load(Ordering::SeqCst)
@@ -244,6 +261,7 @@ impl SharedState {
             "storageBytes":self.storage_bytes,
             "droppedEvents":admission.dropped.load(Ordering::Relaxed).saturating_add(self.source_dropped).min(9_007_199_254_740_991),
             "lastError":error,
+            "legacyImportIncomplete":self.import_warning,
             "sourceStatus":self.source_status,
         })
     }

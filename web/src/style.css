@@ -26,7 +26,7 @@
   --el-color-primary-light-9: color-mix(in srgb, var(--clip-accent) 10%, var(--clip-surface));
   --el-color-primary-dark-2: color-mix(in srgb, var(--clip-accent) 80%, black);
   --el-bg-color: var(--clip-surface);
-  --el-bg-color-overlay: #2c2c2e;
+  --el-bg-color-overlay: var(--clip-surface);
   --el-fill-color-blank: var(--clip-surface);
   --el-text-color-primary: var(--clip-text);
   --el-text-color-regular: var(--clip-secondary);
@@ -38,6 +38,7 @@
   background: var(--clip-bg);
 }
 :root.dark {
+  --el-bg-color-overlay: #2c2c2e;
   --clip-accent-base: #6E96F5;
   --clip-bg: #15181D;
   --clip-surface: #15181D;
@@ -94,8 +95,8 @@ kbd { font-family: inherit; }
 .search-field { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--clip-text); font-size: 12px; }
 .search-field::placeholder { color: var(--clip-muted); }
 .search-key { flex: none; font-size: 10px; color: var(--clip-muted); white-space: nowrap; }
-.filter-anchor { position: absolute; right: 0; top: 0; height: 34px; display: flex; align-items: center; }
-.filter-trigger { height: 26px; padding: 0 8px; display: flex; align-items: center; gap: 5px; border: 0; border-radius: 6px; background: transparent; color: var(--clip-secondary); font-size: 11px; cursor: pointer; }
+.filter-anchor { position: relative; flex: none; display: flex; align-items: center; }
+.filter-trigger { flex: none; white-space: nowrap; height: 26px; padding: 0 8px; display: flex; align-items: center; gap: 5px; border: 0; border-radius: 6px; background: transparent; color: var(--clip-secondary); font-size: 11px; cursor: pointer; }
 .filter-trigger:hover { background: var(--clip-hover); }
 .filter-trigger.active { color: var(--clip-accent); }
 .filter-count { min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--clip-accent); color: #fff; font-size: 9px; line-height: 15px; text-align: center; }
@@ -257,6 +258,7 @@ kbd { font-family: inherit; }
   .command-bar { padding: 0 16px; gap: 8px; }
   .app-title, .search-key, .status-metrics, .status-divider { display: none; }
   .toolbar-row { max-width: none; }
+  .filter-popover { position: fixed; top: 62px; left: 16px; right: auto; width: min(288px, calc(100vw - 32px)); }
   .workspace-grid { grid-template-columns: minmax(0, 1fr); }
   .workspace-grid > .detail-panel { display: none; }
   .workspace-grid.show-detail > .history-list { display: none; }

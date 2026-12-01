@@ -48,6 +48,12 @@ describe('native clipboard API boundary', () => {
     ])
   })
 
+  it('preserves the warning when oversized legacy text remains only in the old database', async () => {
+    const api = createApi(fixtureTransport({ ...readyStatus, legacyImportIncomplete: true }))
+    expect((await api.status()).legacyImportIncomplete).toBe(true)
+    await expect(createApi(fixtureTransport({ ...readyStatus, legacyImportIncomplete: 'yes' })).status()).rejects.toMatchObject({ code: 'INVALID_REPLY' })
+  })
+
   it('passes an explicit date window through and omits it entirely otherwise', async () => {
     const calls: Array<[string, Record<string, unknown> | undefined]> = []
     const api = createApi({

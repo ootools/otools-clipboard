@@ -27,6 +27,7 @@ export interface ClipboardStatus {
   totalEntries: number
   storageBytes: number
   droppedEvents: number
+  legacyImportIncomplete?: boolean
   lastError: string | null
   sourceStatus: string
 }
