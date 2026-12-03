@@ -7,7 +7,7 @@ import type { Locale, Translate } from '../i18n/messages'
 import ErrorNotice from './ErrorNotice.vue'
 
 const props = defineProps<{ open: boolean; settings: ClipboardSettings | null; busy: boolean; error: ClipboardError | null; locale: Locale; theme: 'light' | 'dark'; t: Translate }>()
-const emit = defineEmits<{ close: []; save: [patch: Partial<ClipboardSettings>]; locale: []; theme: [] }>()
+const emit = defineEmits<{ close: []; save: [patch: Partial<ClipboardSettings>]; locale: []; theme: []; deviceManager: [] }>()
 const maxEntries = ref('500')
 const retentionDays = ref('30')
 const maxMiB = ref('256')
@@ -50,6 +50,10 @@ function save() {
         <span class="drawer-group-title">{{ t('appearance') }}</span>
         <button type="button" class="drawer-row" data-action="set-locale" @click="emit('locale')"><span>{{ t('language') }}</span><span class="drawer-value">{{ locale === 'zh-CN' ? '简体中文' : 'English' }}</span></button>
         <button type="button" class="drawer-row" data-action="set-theme" @click="emit('theme')"><span>{{ t('theme') }}</span><span class="drawer-value">{{ theme === 'dark' ? t('dark') : t('light') }}</span></button>
+      </div>
+      <div class="drawer-group">
+        <span class="drawer-group-title">{{ t('deviceManager') }}</span>
+        <button type="button" class="drawer-row" data-action="open-device-manager" @click="emit('deviceManager')"><span>{{ t('deviceManager') }}</span><span class="drawer-value">›</span></button>
       </div>
       <p class="drawer-warning">{{ t('settingsCleanupWarning') }}</p>
       <p v-if="submitted && !valid" class="drawer-error" role="alert">{{ t('positiveInteger') }}</p>

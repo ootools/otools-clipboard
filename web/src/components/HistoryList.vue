@@ -5,10 +5,11 @@ import type { HistoryItem } from '../types'
 import type { ClipboardError } from '../api/errors'
 import type { Locale, Translate } from '../i18n/messages'
 import { formatBytes, formatDate } from '../composables/format'
+import type { DeviceView } from '../composables/useDevices'
 import UiIcon from './UiIcon.vue'
 import ErrorNotice from './ErrorNotice.vue'
 
-const props = defineProps<{ items: HistoryItem[]; total: number; page: number; pageCount: number; pageSize: number; selectedId: string | null; thumbnails: Record<string, string>; loading: boolean; error: ClipboardError | null; filtered: boolean; locale: Locale; t: Translate }>()
+const props = defineProps<{ items: HistoryItem[]; total: number; page: number; pageCount: number; pageSize: number; selectedId: string | null; thumbnails: Record<string, string>; loading: boolean; error: ClipboardError | null; filtered: boolean; locale: Locale; t: Translate; getDevice: (item: HistoryItem) => DeviceView; deviceIcon: (type: DeviceView['type']) => 'phone' | 'laptop' | 'desktop' | 'tablet' | 'shield' }>()
 const emit = defineEmits<{ select: [id: string]; page: [page: number]; retry: [] }>()
 const list = ref<HTMLElement | null>(null)
 const firstIndex = computed(() => props.items.length ? (props.page - 1) * props.pageSize + 1 : 0)
@@ -44,7 +45,6 @@ watch(() => props.selectedId, async id => {
     <div class="list-head">
       <span class="list-title">{{ t('all') }}<span class="list-count">{{ total }} {{ t('entries') }}</span></span>
       <span v-if="loading" class="list-loading" role="status"><span class="loading-dot" />{{ t('loading') }}</span>
-      <span v-else class="list-note">{{ t('localOnly') }}</span>
     </div>
 
     <div v-if="error" class="list-state">
@@ -61,12 +61,12 @@ watch(() => props.selectedId, async id => {
     </div>
     <div v-else ref="list" class="list-scroll" role="listbox" :aria-label="t('title')" :aria-busy="loading">
       <template v-for="bucket in groups" :key="bucket.key">
-        <div class="group-head"><span>{{ bucket.label }}</span><span class="group-count">{{ bucket.items.length }}</span></div>
+        <div class="group-head"><span class="group-dot" /><span>{{ bucket.label }}</span><span class="group-count">{{ bucket.items.length }}</span></div>
         <button v-for="item in bucket.items" :key="item.id" type="button" class="history-row" :class="{ selected: selectedId === item.id }" role="option" :aria-selected="selectedId === item.id" :tabindex="selectedId === item.id ? 0 : -1" :data-history-row="item.id" @click="emit('select', item.id)">
           <span class="row-bar" />
           <span class="row-kind" :class="item.kind">
             <img v-if="item.kind === 'image' && thumbnails[item.id]" :src="thumbnails[item.id]" :alt="t('imagePlaceholder')" class="row-thumb" loading="lazy" />
-            <UiIcon v-else :name="item.kind" :size="15" />
+            <UiIcon v-else :name="item.kind" :size="17" />
           </span>
           <span class="row-body">
             <span class="row-summary">{{ item.preview || t('emptyText') }}</span>
@@ -79,6 +79,10 @@ watch(() => props.selectedId, async id => {
               <span class="row-copies"><UiIcon name="copy" :size="11" />{{ item.copyCount }}</span>
               <span v-if="item.pinned" class="row-pin"><UiIcon name="pin" :size="11" /></span>
             </span>
+          </span>
+          <span class="dev-tag" :class="[`dev-${getDevice(item).type}`, { 'tint-1': getDevice(item).tint === 1 }]" :title="t('fromDevice', { name: getDevice(item).name })" data-testid="device-tag">
+            <UiIcon :name="deviceIcon(getDevice(item).type)" :size="12" />
+            <span class="dev-name">{{ getDevice(item).isLocal ? t('thisDevice') : getDevice(item).name }}</span>
           </span>
         </button>
       </template>

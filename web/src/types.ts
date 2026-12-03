@@ -1,6 +1,17 @@
 export type ClipboardKind = 'text' | 'image'
 export type KindFilter = 'all' | ClipboardKind
 
+/** Where a clipped entry came from. Absent on legacy/local rows means "this device". */
+export type DeviceType = 'desktop' | 'laptop' | 'phone' | 'tablet' | 'local'
+export interface SourceDevice {
+  id: string
+  name: string
+  type: DeviceType
+  /** Optional stable color key used to tell same-platform devices apart. */
+  tint?: number
+}
+export const LOCAL_DEVICE: SourceDevice = { id: 'local', name: '', type: 'local' }
+
 export interface HistoryItem {
   id: string
   kind: ClipboardKind
@@ -13,6 +24,8 @@ export interface HistoryItem {
   lastCopiedAt: number
   copyCount: number
   pinned: boolean
+  /** Optional; host/sync will populate this. UI falls back to the local device. */
+  sourceDevice?: SourceDevice
 }
 
 export interface HistoryDetail extends HistoryItem { text?: string }

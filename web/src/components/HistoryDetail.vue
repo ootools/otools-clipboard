@@ -3,18 +3,26 @@ import type { HistoryDetail, HistoryItem, ImageData } from '../types'
 import type { ClipboardError } from '../api/errors'
 import type { Locale, Translate } from '../i18n/messages'
 import { formatBytes, formatDate } from '../composables/format'
+import type { DeviceView } from '../composables/useDevices'
 import ErrorNotice from './ErrorNotice.vue'
 import UiIcon from './UiIcon.vue'
 
-defineProps<{ item: HistoryItem | null; detail: HistoryDetail | null; image: ImageData | null; loading: boolean; error: ClipboardError | null; busy: boolean; locale: Locale; t: Translate }>()
+const props = defineProps<{ item: HistoryItem | null; detail: HistoryDetail | null; image: ImageData | null; loading: boolean; error: ClipboardError | null; busy: boolean; locale: Locale; t: Translate; getDevice: (item: HistoryItem) => DeviceView; deviceIcon: (type: DeviceView['type']) => 'phone' | 'laptop' | 'desktop' | 'tablet' | 'shield' }>()
+const kindKey = (): 'text' | 'image' | 'link' => {
+  const text = props.item?.preview ?? ''
+  return props.item?.kind === 'image' ? 'image' : /^https?:\/\//i.test(text) ? 'link' : 'text'
+}
 const emit = defineEmits<{ copy: []; pin: []; delete: []; retry: []; back: [] }>()
 </script>
 
 <template>
   <section class="detail-panel" :aria-label="t('details')">
     <div class="detail-head">
-      <span class="detail-label">{{ t('selected') }}</span>
       <button type="button" class="mobile-back" @click="emit('back')">{{ t('showHistory') }}</button>
+      <span>{{ t('selected') }}</span>
+      <span v-if="item" class="src-tag" data-testid="source-device" :class="`dev-${getDevice(item).type}`">
+        <UiIcon :name="deviceIcon(getDevice(item).type)" :size="12" />{{ t('fromDevice', { name: getDevice(item).isLocal ? t('thisDevice') : getDevice(item).name }) }}
+      </span>
       <span v-if="item?.pinned" class="detail-pinned"><UiIcon name="pin" :size="12" />{{ t('pinned') }}</span>
     </div>
 
@@ -40,10 +48,18 @@ const emit = defineEmits<{ copy: []; pin: []; delete: []; retry: []; back: [] }>
         <p class="detail-meta">
           {{ t('lastCopiedAt') }} · {{ formatDate(item.lastCopiedAt, locale) }}<span class="meta-dot">·</span>{{ t('copyCount') }} {{ item.copyCount }}<span class="meta-dot">·</span>{{ formatBytes(item.byteSize) }}<span v-if="item.kind === 'image'" class="meta-dot">·</span><span v-if="item.kind === 'image'">{{ item.width }} × {{ item.height }}</span>
         </p>
+
+        <div class="type-card">
+          <span class="type-card-ico" :class="item.kind"><UiIcon :name="kindKey()" :size="17" /></span>
+          <span class="type-col">
+            <span class="type-name">{{ t(item.kind === 'image' ? 'image' : kindKey() === 'link' ? 'link' : 'text') }}</span>
+            <span class="type-sub">{{ t('savedToHistory') }}</span>
+          </span>
+        </div>
       </div>
 
       <div class="detail-actions">
-        <button type="button" class="primary-action" :disabled="busy" data-action="copy-entry" @click="emit('copy')"><UiIcon name="copy" :size="14" />{{ t('copyToClipboard') }}</button>
+        <button type="button" class="primary-action" :disabled="busy" data-action="copy-entry" @click="emit('copy')"><UiIcon name="copy" :size="14" />{{ t('copiedContent') }}</button>
         <p class="key-hint">{{ t('keyboardHint') }}</p>
         <div class="secondary-actions">
           <button type="button" :disabled="busy" data-action="pin-entry" @click="emit('pin')"><UiIcon name="pin" :size="13" />{{ t(item.pinned ? 'unpin' : 'pin') }}</button>

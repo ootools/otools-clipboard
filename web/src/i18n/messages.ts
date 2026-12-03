@@ -42,6 +42,24 @@ const zh = {
   today: '今天', yesterday: '昨天', earlier: '更早',
   selected: '选中记录', copyToClipboard: '复制到剪贴板', keyboardHint: 'Enter 复制 · 方向键切换记录',
   record: '记录', appearance: '外观', about: '关于', footerHelp: '帮助与源码',
+  // New UI (scheme A) — brand hero, recording switch, device tags, device manager.
+  brandTagline: '自动保存每一次复制 · 文本 / 图片 / 链接随时找回',
+  brandPrivacy: '智能整理 · 随时可取回',
+  crossDeviceSync: '跨设备同步', crossDeviceHandoff: '跨设备接力', notEnabled: '未开启',
+  syncHint: '请在 OTools 宿主设置中配置同步',
+  todaySaved: '今天已保存 {count} 条剪贴', typeBreakdown: '文本 {text} · 图片 {image} · 链接 {link} · 已自动收录',
+  autoRecording: '自动记录中', recordingPaused: '已暂停记录', sensitiveHint: '复制密码等敏感内容前可临时暂停',
+  pauseTipTitle: '记录已暂停 · 接下来复制的内容不会被保存', pauseTipHelp: '适合临时复制密码、验证码等敏感信息',
+  resumeNow: '恢复记录',
+  fromDevice: '来自 {name}', thisDevice: '本机', link: '链接', savedToHistory: '已收录到历史',
+  copiedContent: '复制内容', contentPreview: '内容预览',
+  deviceManager: '设备管理', deviceManagerSub: '重命名后，所有历史记录的来源标签会同步更新',
+  currentDevice: '当前设备', otherDevices: '其他设备', systemName: '系统名', renameDevice: '重命名',
+  renameTitle: '重命名设备', renameHelp: '起个好记的名字，方便在剪贴历史里认出来源', deviceNameField: '设备名称',
+  readSystemName: '读取到的系统名：{name}', restoreSystemName: '还原系统名',
+  deviceAliasNote: '别名只保存在你的记录里，改名后历史中已同步的内容来源会一起更新',
+  noOtherDevices: '暂无其他设备', noOtherDevicesHelp: '开启跨设备同步后，其他设备会出现在这里',
+  done: '完成', nameRequired: '名称不能为空', deviceSaved: '设备名已保存',
 }
 
 const en: Record<keyof typeof zh, string> = {
@@ -88,6 +106,24 @@ const en: Record<keyof typeof zh, string> = {
   today: 'Today', yesterday: 'Yesterday', earlier: 'Earlier',
   selected: 'Selected entry', copyToClipboard: 'Copy to clipboard', keyboardHint: 'Enter to copy · Arrow keys to switch',
   record: 'Recording', appearance: 'Appearance', about: 'About', footerHelp: 'Help & source',
+  // New UI (scheme A) — brand hero, recording switch, device tags, device manager.
+  brandTagline: 'Auto-save everything you copy · text, images and links, always at hand',
+  brandPrivacy: 'Tidily organized · ready whenever you need it',
+  crossDeviceSync: 'Cross-device sync', crossDeviceHandoff: 'Device handoff', notEnabled: 'Off',
+  syncHint: 'Configure sync in OTools host settings',
+  todaySaved: '{count} clips saved today', typeBreakdown: 'Text {text} · Images {image} · Links {link} · auto-saved',
+  autoRecording: 'Auto-recording', recordingPaused: 'Recording paused', sensitiveHint: 'Pause before copying passwords or other secrets',
+  pauseTipTitle: 'Recording paused · new copies will not be saved', pauseTipHelp: 'Handy when copying passwords, codes or other secrets',
+  resumeNow: 'Resume recording',
+  fromDevice: 'From {name}', thisDevice: 'This device', link: 'Link', savedToHistory: 'Saved to history',
+  copiedContent: 'Copy content', contentPreview: 'Content preview',
+  deviceManager: 'Devices', deviceManagerSub: 'After renaming, source tags on all history entries update too',
+  currentDevice: 'This device', otherDevices: 'Other devices', systemName: 'System name', renameDevice: 'Rename',
+  renameTitle: 'Rename device', renameHelp: 'Pick a memorable name to recognize its source in history', deviceNameField: 'Device name',
+  readSystemName: 'Detected system name: {name}', restoreSystemName: 'Restore system name',
+  deviceAliasNote: 'Aliases stay in your records; renaming updates synced sources too',
+  noOtherDevices: 'No other devices', noOtherDevicesHelp: 'Enable cross-device sync and they will appear here',
+  done: 'Done', nameRequired: 'Name cannot be empty', deviceSaved: 'Device name saved',
 }
 
 export type Locale = 'zh-CN' | 'en-US'

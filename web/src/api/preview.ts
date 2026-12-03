@@ -1,6 +1,13 @@
-import type { ClipboardApi, ClipboardSettings, ClipboardTopic, HistoryDetail, HistoryItem } from '../types'
+import type { ClipboardApi, ClipboardSettings, ClipboardTopic, HistoryDetail, HistoryItem, SourceDevice } from '../types'
 import { ClipboardError } from './errors'
 import { validateSettingsPatch } from './clipboard'
+
+const SYNTH_DEVICES: SourceDevice[] = [
+  { id: 'iphone-15', name: 'iPhone-15-Pro', type: 'phone', tint: 0 },
+  { id: 'macbook-pro', name: 'MacBook-Pro-2', type: 'laptop', tint: 0 },
+  { id: 'desk-win', name: 'DESKTOP-8F2A', type: 'desktop', tint: 0 },
+  { id: 'home-win', name: 'HOME-PC', type: 'desktop', tint: 1 },
+]
 
 export const defaultSettings: ClipboardSettings = { maxEntries: 500, retentionDays: 30, maxBytes: 256 * 1024 * 1024, paused: false }
 const samplePng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='
@@ -22,11 +29,12 @@ function syntheticItems(): HistoryDetail[] {
     preview: text.slice(0, 180), byteSize: new TextEncoder().encode(text).byteLength,
     createdAt: now - (index + 1) * 3_600_000, lastCopiedAt: now - index * 180_000,
     copyCount: index % 3 + 1, pinned: index === 0 || index === 3,
+    sourceDevice: SYNTH_DEVICES[index % SYNTH_DEVICES.length],
   }))
   items.splice(2, 0, {
     id: 'sample-image-1', kind: 'image', hash: 'sample-image-hash', preview: '人工样例图片 · Synthetic PNG',
     byteSize: 77, width: 1, height: 1, createdAt: now - 7_200_000, lastCopiedAt: now - 270_000,
-    copyCount: 1, pinned: false,
+    copyCount: 1, pinned: false, sourceDevice: SYNTH_DEVICES[1],
   })
   return items
 }
