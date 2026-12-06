@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { version } from '../package.json'
 import { ElConfigProvider } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import en from 'element-plus/es/locale/lang/en'
@@ -27,7 +28,7 @@ let previewStorage: Pick<Storage, 'getItem' | 'setItem'> | undefined
 try { previewStorage = window.localStorage } catch { /* Host or preview storage can be unavailable. */ }
 const api = props.api ?? (isExplicitPreview(window.location.search) ? createPreviewApi(previewStorage) : createClipboardApi())
 const history = useClipboardHistory(api)
-const { t, locale, theme, setLocale, setTheme } = useAppearance()
+const { t, locale, theme, showStatsBanner, setLocale, setTheme, setShowStatsBanner } = useAppearance()
 const {
   mode, query, kind, pinnedOnly, date, page, pageCount, items, total, selectedId, selectedItem, detail,
   selectedImage, thumbnails, settings, status, paused, isRecording, protocolRequired, listLoading,
@@ -106,7 +107,7 @@ function openSyncSettings() { /* no-op: display-only until host exposes sync set
         </div>
 
         <!-- Hero stats card -->
-        <div class="hero-card" data-testid="hero-stats">
+        <div v-if="showStatsBanner" class="hero-card" data-testid="hero-stats">
           <span class="hero-icon"><UiIcon name="history" :size="26" /></span>
           <span class="hero-copy">
             <span class="hero-title">{{ t('todaySaved', { count: heroStats.total }) }}</span>
@@ -117,6 +118,7 @@ function openSyncSettings() { /* no-op: display-only until host exposes sync set
             <span class="hero-stat image"><span class="hero-stat-num">{{ heroStats.image }}</span><span class="hero-stat-label">{{ t('image') }}</span></span>
             <span class="hero-stat link"><span class="hero-stat-num">{{ heroStats.link }}</span><span class="hero-stat-label">{{ t('link') }}</span></span>
           </span>
+          <button type="button" class="hero-close" data-action="hide-stats-banner" :title="t('hideStatsBanner')" :aria-label="t('hideStatsBanner')" @click="setShowStatsBanner(false)"><UiIcon name="close" :size="14" /></button>
         </div>
 
         <div class="inline-alerts">
@@ -139,10 +141,10 @@ function openSyncSettings() { /* no-op: display-only until host exposes sync set
         </span>
         <span class="status-divider" />
         <button type="button" class="text-link danger" :disabled="busy || (status?.totalEntries ?? total) === 0" data-action="clear-history" @click="history.requestClear()"><UiIcon name="trash" :size="12" /><span>{{ t('clear') }}</span></button>
-        <span class="version">v0.2.0</span>
+        <span class="version">v{{ version }}</span>
       </footer>
 
-      <SettingsDialog :open="settingsOpen" :settings="settings" :busy="busy" :error="operationError ?? settingsError" :locale="locale" :theme="theme" :t="t" @close="settingsOpen = false" @save="saveSettings" @locale="setLocale(locale === 'zh-CN' ? 'en-US' : 'zh-CN')" @theme="setTheme(theme === 'dark' ? 'light' : 'dark')" @device-manager="openDeviceManager" />
+      <SettingsDialog :open="settingsOpen" :settings="settings" :busy="busy" :error="operationError ?? settingsError" :locale="locale" :theme="theme" :show-stats-banner="showStatsBanner" :t="t" @stats-banner="setShowStatsBanner" @close="settingsOpen = false" @save="saveSettings" @locale="setLocale(locale === 'zh-CN' ? 'en-US' : 'zh-CN')" @theme="setTheme(theme === 'dark' ? 'light' : 'dark')" @device-manager="openDeviceManager" />
       <DeviceManager :open="deviceManagerOpen" :directory="devices" :t="t" @close="deviceManagerOpen = false" @saved="history.refresh()" />
       <ConfirmDialog :confirmation="confirmation" :busy="busy" :error="operationError" :t="t" @cancel="history.cancelConfirmation" @confirm="history.confirmAction" @include-pinned="history.setClearIncludePinned" @scope="history.setClearScope" @range="history.setClearRange" />
     </main>

@@ -40,7 +40,8 @@ const zh = {
   language: '界面语言', theme: '明暗主题', light: '浅色', dark: '深色', showHistory: '返回历史',
   filter: '筛选', filterTitle: '筛选条件', type: '类型', date: '日期', apply: '应用', reset: '重置',
   today: '今天', yesterday: '昨天', earlier: '更早',
-  selected: '选中记录', copyToClipboard: '复制到剪贴板', keyboardHint: 'Enter 复制 · 方向键切换记录',
+  selected: '选中记录', copyToClipboard: '复制到剪贴板',
+  showStatsBanner: '显示统计横幅', hideStatsBanner: '关闭统计横幅',
   record: '记录', appearance: '外观', about: '关于', footerHelp: '帮助与源码',
   // New UI (scheme A) — brand hero, recording switch, device tags, device manager.
   brandTagline: '自动保存每一次复制 · 文本 / 图片 / 链接随时找回',
@@ -104,7 +105,8 @@ const en: Record<keyof typeof zh, string> = {
   language: 'Interface language', theme: 'Color theme', light: 'Light', dark: 'Dark', showHistory: 'Back to history',
   filter: 'Filter', filterTitle: 'Filters', type: 'Type', date: 'Date', apply: 'Apply', reset: 'Reset',
   today: 'Today', yesterday: 'Yesterday', earlier: 'Earlier',
-  selected: 'Selected entry', copyToClipboard: 'Copy to clipboard', keyboardHint: 'Enter to copy · Arrow keys to switch',
+  selected: 'Selected entry', copyToClipboard: 'Copy to clipboard',
+  showStatsBanner: 'Show statistics banner', hideStatsBanner: 'Hide statistics banner',
   record: 'Recording', appearance: 'Appearance', about: 'About', footerHelp: 'Help & source',
   // New UI (scheme A) — brand hero, recording switch, device tags, device manager.
   brandTagline: 'Auto-save everything you copy · text, images and links, always at hand',

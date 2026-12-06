@@ -1,7 +1,7 @@
 {
   "packid": "otools-clipboard",
   "uuid": "otools-clipboard",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "minOtoolsVersion": "0.9.27",
   "displayName": "Clipboard History",
   "displayNameCN": "剪贴板历史",

@@ -14,6 +14,7 @@ afterEach(async () => {
   document.documentElement.lang = ''
   document.documentElement.className = ''
   window.otools = oldOtools
+  window.localStorage.removeItem('otools-clipboard:show-stats-banner')
 })
 
 function baseApi(): ClipboardApi {
@@ -58,6 +59,27 @@ describe('real Vue panel', () => {
     expect(root.querySelector('[data-testid="full-text"]')?.textContent).toBe(malicious)
     expect(root.querySelector('script')).toBeNull()
     expect(root.querySelector('img[onerror]')).toBeNull()
+  })
+
+  it('closes the statistics banner and restores it immediately through appearance settings', async () => {
+    const root = await mount(baseApi())
+    expect(root.querySelector('[data-testid="hero-stats"]')).not.toBeNull()
+    await click('[data-action="hide-stats-banner"]')
+    expect(root.querySelector('[data-testid="hero-stats"]')).toBeNull()
+    expect(root.querySelector('[data-history-row="text-1"]')).not.toBeNull()
+
+    await click('[data-action="open-settings"]')
+    const toggle = document.querySelector<HTMLButtonElement>('[data-action="toggle-stats-banner"]')!
+    expect(toggle, 'appearance settings offer a way to restore the banner').not.toBeNull()
+    expect(toggle.textContent).toContain('显示统计横幅')
+    expect(toggle.getAttribute('role')).toBe('switch')
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    await click('[data-action="toggle-stats-banner"]')
+    expect(root.querySelector('[data-testid="hero-stats"]')).not.toBeNull()
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    await click('[data-action="toggle-stats-banner"]')
+    expect(root.querySelector('[data-testid="hero-stats"]')).toBeNull()
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
   })
 
   it('labels preview visibly and never labels synthetic entries as automatic recording', async () => {

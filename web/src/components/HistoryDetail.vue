@@ -60,7 +60,6 @@ const emit = defineEmits<{ copy: []; pin: []; delete: []; retry: []; back: [] }>
 
       <div class="detail-actions">
         <button type="button" class="primary-action" :disabled="busy" data-action="copy-entry" @click="emit('copy')"><UiIcon name="copy" :size="14" />{{ t('copiedContent') }}</button>
-        <p class="key-hint">{{ t('keyboardHint') }}</p>
         <div class="secondary-actions">
           <button type="button" :disabled="busy" data-action="pin-entry" @click="emit('pin')"><UiIcon name="pin" :size="13" />{{ t(item.pinned ? 'unpin' : 'pin') }}</button>
           <span class="action-dot">·</span>

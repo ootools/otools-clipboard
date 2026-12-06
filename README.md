@@ -4,20 +4,26 @@ OTools 的文本与图片历史面板。后台通过宿主原生事件采集；�
 
 ## 正式发行版
 
+[剪贴板历史 v0.2.2 下载](https://github.com/ootools/otools-clipboard/releases/tag/plugin-otools-clipboard-v0.2.2)，最低宿主版本为 **OTools 0.9.27**，提供 macOS、Windows、Linux 的 x64 / arm64 六架构 `.oplg` 包。
+
+v0.2.2 变化：修复详情内容与复制按钮重叠；移除详情区“Enter 复制 · 方向键切换记录”提示，保留原有快捷键；统计横幅增加关闭按钮，可在“设置 → 外观 → 显示统计横幅”中重新开启，并记住显示状态。状态栏版本号随插件版本更新。
+
+### 历史版本
+
 [剪贴板历史 v0.2.0 下载](https://github.com/ootools/otools-clipboard/releases/tag/plugin-otools-clipboard-v0.2.0)，已上架插件市场，附六个平台/架构的 `.oplg` 包与 `SHA256SUMS`。最低宿主版本为 **OTools 0.9.1**；宿主正式版本由用户稍后发布，0.9.0及更早版本应拒绝安装。本次不发布宿主。
 
 v0.2.0 变化：**界面按功能重排**——命令栏只保留搜索唯一焦点，历史改为按「今天 / 昨天 / 更早」分组的 48px 单行列表（取消等重卡片墙、彩色胶囊与常驻横幅），右侧为从属检视区（内容预览 + 圆点元信息 + 唯一「复制」主按钮），底部状态压成一行；筛选、置顶、日期收进浮层，保留策略/语言/主题/清空收进设置抽屉与二次确认。仅前端视觉与交互壳改动，原生 `clipboard_list` / `clipboard_clear` 契约不变。同步修复两处发布链路遗留：CI 删除已失效的 vendor SDK 编译步骤（SDK 已走 npm），市场接口测试更新到 0.3.0 的 `invoke` 契约。
 
 [v0.1.3](https://github.com/ootools/otools-clipboard/releases/tag/plugin-otools-clipboard-v0.1.3)（日期筛选 · 区间清空）、[v0.1.2](https://github.com/ootools/otools-clipboard/releases/tag/plugin-otools-clipboard-v0.1.2)（布局优化）、[v0.1.1](https://github.com/ootools/otools-clipboard/releases/tag/plugin-otools-clipboard-v0.1.1)（首个市场版本）与 [v0.1.0](https://github.com/ootools/otools-clipboard/releases/tag/plugin-otools-clipboard-v0.1.0)（开发预览）保持不变。
 
-## 使用与数据（当前未发布源码）
+## 使用与数据（v0.2.1+）
 
 - 文本、时间和置顶状态使用 `clipboard.history.v1`，图片使用统一附件；记录暂停和保留规则使用仅本机的 `clipboard.local.v1`。关掉面板仍可采集。
 - 首次打开后台存储时只读导入 `<pluginDataDir>/clipboard/history.sqlite3` 和旧 PNG，保留来源，不覆盖宿主已有记录或墓碑。缺图和超出记录大小限制的旧项目会提示未导入；补回缺图后可在下次启动重试。
 - 同类型、同内容在本机可见历史中合并；保留首次时间及置顶状态，更新最后复制时间与次数。不同设备独立采集同一内容可能出现不同条目。
 - 默认保留本机产生或导入的 500 条未置顶记录、30 天、256 MiB 有效内容。置顶计入内容量但不会自动删除。该预算不是实际磁盘配额，宿主可能为同步和冲突恢复保留不再出现在历史中的附件字节。
 - 在宿主主动启用 `clipboard.history.v1` 后，内容和删除才会同步。历史同步不会写入系统剪贴板。当前配套宿主源码另有默认关闭的「本机剪切板接力」：两台支持接力的 macOS、Windows 或 Linux 设备加入并解锁同一加密库后，各自在宿主加密同步设置开启，只接力新复制的文本和图片。暂停记录会暂停接力。真实双机尚未验收，且不保证识别密码或验证码。
-- 此分支的插件清单最低版本暂设为 **0.9.27**，且启动时需要探测实际宿主原生数据能力。不要在支持能力尚未随宿主发行前发布这版插件；已发的插件 v0.2.0 仍适用上面的旧版本说明。
+- v0.2.1+ 的最低宿主版本为 **0.9.27**，启动时会探测实际宿主原生数据能力；v0.2.0 仍适用上面的旧版本说明。
 - 启动不采集已有系统剪贴板，恢复暂停也不会补录。Linux 接力支持具备 XFixes 的 X11，以及提供后台剪贴板 data-control 协议的单席位 Wayland。其他 Wayland 会话如可连接 XWayland，仍可保留 X11 历史采集，但不启用接力；无图形会话不可用。
 
 ## 本地开发

@@ -5,9 +5,16 @@ export function useAppearance() {
   const root = document.documentElement
   const locale = ref<Locale>(/^en(?:-|$)/i.test(root.lang) ? 'en-US' : 'zh-CN')
   const theme = ref<'light' | 'dark'>(root.classList.contains('dark') ? 'dark' : 'light')
+  const statsBannerStorageKey = 'otools-clipboard:show-stats-banner'
+  const showStatsBanner = ref(true)
+  try { showStatsBanner.value = window.localStorage.getItem(statsBannerStorageKey) !== 'false' } catch { /* Appearance preferences are optional when storage is unavailable. */ }
   const t: Translate = (key, values) => translate(locale.value, key, values)
   const accents = ['classic', 'violet', 'emerald', 'amber', 'pink']
 
+  function setShowStatsBanner(value: boolean) {
+    showStatsBanner.value = value
+    try { window.localStorage.setItem(statsBannerStorageKey, String(value)) } catch { /* Keep the current panel usable even when preferences cannot be saved. */ }
+  }
   function setLocale(value: string) {
     locale.value = /^en(?:-|$)/i.test(value) ? 'en-US' : 'zh-CN'
     if (root.lang !== locale.value) root.lang = locale.value
@@ -53,5 +60,5 @@ export function useAppearance() {
     document.removeEventListener('otools-locale-changed', localeEvent)
     window.removeEventListener('message', messageEvent)
   })
-  return { locale, theme, t, setLocale, setTheme }
+  return { locale, theme, showStatsBanner, t, setLocale, setTheme, setShowStatsBanner }
 }

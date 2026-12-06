@@ -1,5 +1,13 @@
 # 本次剪贴板插件验证记录
 
+## v0.2.2（2026-12-06）
+
+- 修复详情区内容与复制按钮重叠，移除详情区快捷键提示，保留快捷键功能。
+- 统计横幅支持直接关闭，并可在设置的外观分组中恢复；本机保存显示状态，存储不可用时当前面板仍可切换。
+- 根目录 package、web package 与插件清单统一为 0.2.2；状态栏读取 web package 版本，最低宿主版本维持 0.9.27。
+- 本地验证：Web 85/85、原生 43/43、构建及打包脚本 12/12 通过；类型检查、前端构建和 git diff --check 通过。
+- 发布沿用独立仓库六架构 CI 构建、生产包校验、GitHub Release 与插件市场的流程。
+
 日期：2026-11-27。v0.2.0（界面按功能重排）正式 Release 并上架市场，接口返回 code200，公开列表确认 version 0.2.0、minOToolsVersion 0.9.1、packageMode 1 与六架构包地址；版本历史新增 0.2.0 / 2026-11-27。宿主 0.9.1 由用户稍后发布；本次未发布宿主。
 
 v0.2.0 下载：[plugin-otools-clipboard-v0.2.0](https://github.com/ootools/otools-clipboard/releases/tag/plugin-otools-clipboard-v0.2.0)。本次仅前端视觉与交互壳改动，原生契约不变；发布使用提交 0f3eab9 的六架构 CI [45950327043](https://github.com/ootools/otools-clipboard/actions/runs/45950327043) 产物（web + 六架构 native + package 全绿），下载后独立校验清单、架构与 SHA256，六平台 verify 均 verified:true；Release 8 个资产（6 oplg + SHA256SUMS + logo.svg）远端摘要与本地一致。本地验证：Web 75/75、原生 26/26、脚本单测 12/12、类型检查与本机 macOS arm64 打包 verified:true。同步修复两处发布链路遗留：CI 删除已失效的 vendor SDK 编译步骤（SDK 已走 npm otools-plugin-sdk@^0.3.0，此前自 11-16 起 web job 连续失败），市场接口测试更新到 0.3.0 的 window.otools.invoke（apiVersion>=2）契约。

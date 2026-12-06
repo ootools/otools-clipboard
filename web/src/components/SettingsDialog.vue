@@ -6,8 +6,8 @@ import type { ClipboardError } from '../api/errors'
 import type { Locale, Translate } from '../i18n/messages'
 import ErrorNotice from './ErrorNotice.vue'
 
-const props = defineProps<{ open: boolean; settings: ClipboardSettings | null; busy: boolean; error: ClipboardError | null; locale: Locale; theme: 'light' | 'dark'; t: Translate }>()
-const emit = defineEmits<{ close: []; save: [patch: Partial<ClipboardSettings>]; locale: []; theme: []; deviceManager: [] }>()
+const props = defineProps<{ open: boolean; settings: ClipboardSettings | null; busy: boolean; error: ClipboardError | null; locale: Locale; theme: 'light' | 'dark'; showStatsBanner: boolean; t: Translate }>()
+const emit = defineEmits<{ close: []; save: [patch: Partial<ClipboardSettings>]; locale: []; theme: []; statsBanner: [visible: boolean]; deviceManager: [] }>()
 const maxEntries = ref('500')
 const retentionDays = ref('30')
 const maxMiB = ref('256')
@@ -49,6 +49,7 @@ function save() {
       <div class="drawer-group">
         <span class="drawer-group-title">{{ t('appearance') }}</span>
         <button type="button" class="drawer-row" data-action="set-locale" @click="emit('locale')"><span>{{ t('language') }}</span><span class="drawer-value">{{ locale === 'zh-CN' ? '简体中文' : 'English' }}</span></button>
+        <button type="button" class="drawer-row" role="switch" :aria-checked="showStatsBanner" data-action="toggle-stats-banner" @click="emit('statsBanner', !showStatsBanner)"><span>{{ t('showStatsBanner') }}</span><span class="toggle-mark" :class="{ on: showStatsBanner }" aria-hidden="true" /></button>
         <button type="button" class="drawer-row" data-action="set-theme" @click="emit('theme')"><span>{{ t('theme') }}</span><span class="drawer-value">{{ theme === 'dark' ? t('dark') : t('light') }}</span></button>
       </div>
       <div class="drawer-group">

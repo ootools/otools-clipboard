@@ -1,10 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick } from 'vue'
 import * as appearanceModule from '../src/composables/useAppearance'
 import * as keyboardModule from '../src/composables/useHistoryKeyboard'
 
 const scopes: ReturnType<typeof effectScope>[] = []
 afterEach(() => {
+  vi.restoreAllMocks()
+  window.localStorage.removeItem('otools-clipboard:show-stats-banner')
   for (const scope of scopes.splice(0)) scope.stop()
   document.body.replaceChildren()
   document.documentElement.className = ''
@@ -71,6 +73,35 @@ describe('host appearance compatibility', () => {
     const preferences = scoped(() => appearanceModule.useAppearance())
     window.dispatchEvent(new MessageEvent('message', { data: { type: 'otools:theme-sync', resolvedTheme: 'dark' }, source: null }))
     expect(preferences.theme.value).toBe('light')
+  })
+})
+
+describe('statistics banner preference', () => {
+  it('shows statistics by default and remembers both hidden and visible choices for later panels', () => {
+    const preferences = scoped(() => appearanceModule.useAppearance())
+    expect(preferences.showStatsBanner?.value).toBe(true)
+    preferences.setShowStatsBanner(false)
+    const reopened = scoped(() => appearanceModule.useAppearance())
+    expect(reopened.showStatsBanner.value).toBe(false)
+    reopened.setShowStatsBanner(true)
+    const reopenedAgain = scoped(() => appearanceModule.useAppearance())
+    expect(reopenedAgain.showStatsBanner.value).toBe(true)
+  })
+
+  it('uses the visible default when the saved preference is invalid', () => {
+    window.localStorage.setItem('otools-clipboard:show-stats-banner', 'invalid')
+    const preferences = scoped(() => appearanceModule.useAppearance())
+    expect(preferences.showStatsBanner?.value).toBe(true)
+  })
+
+  it('still lets users show and hide statistics when local storage is unavailable', () => {
+    vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => { throw new DOMException('Storage unavailable', 'SecurityError') })
+    const preferences = scoped(() => appearanceModule.useAppearance())
+    expect(preferences.showStatsBanner?.value).toBe(true)
+    preferences.setShowStatsBanner(false)
+    expect(preferences.showStatsBanner.value).toBe(false)
+    preferences.setShowStatsBanner(true)
+    expect(preferences.showStatsBanner.value).toBe(true)
   })
 })
 
