@@ -22,6 +22,8 @@ pub struct Broker {
     sequence: u64,
     pub list_calls: usize,
     pub full_list_calls: usize,
+    pub max_list_limit: Option<usize>,
+    pub list_limits: Vec<usize>,
 }
 pub fn brokers() -> &'static Mutex<HashMap<String, Broker>> {
     static STATE: OnceLock<Mutex<HashMap<String, Broker>>> = OnceLock::new();
@@ -46,6 +48,11 @@ impl Broker {
             "get" => reply(self.rows.get(&key).cloned().unwrap_or(Value::Null)),
             "list" => {
                 self.list_calls += 1;
+                let limit = r["limit"].as_u64().unwrap_or(20) as usize;
+                self.list_limits.push(limit);
+                if self.max_list_limit.is_some_and(|max| limit > max) {
+                    return error("invalidRequest");
+                }
                 let fields = r["omitDataFields"].as_array();
                 if fields.is_none_or(Vec::is_empty) {
                     self.full_list_calls += 1;

@@ -4,7 +4,9 @@ OTools 的文本与图片历史面板。后台通过宿主原生事件采集；�
 
 ## 正式发行版
 
-[剪贴板历史 v0.2.2 下载](https://github.com/ootools/otools-clipboard/releases/tag/plugin-otools-clipboard-v0.2.2)，最低宿主版本为 **OTools 0.9.27**，提供 macOS、Windows、Linux 的 x64 / arm64 六架构 `.oplg` 包。
+[剪贴板历史 v0.2.3 下载](https://github.com/ootools/otools-clipboard/releases/tag/plugin-otools-clipboard-v0.2.3)，最低宿主版本为 **OTools 0.9.27**，提供 macOS、Windows、Linux 的 x64 / arm64 六架构 `.oplg` 包。
+
+v0.2.3 变化：修复历史记录较多时 `clipboard_list` 及变更命令统计刷新触发 `commandTimeout` 的问题。原生 `visit()` 每页读取条数由 20 提高到 200（搜索需全文时仍为 20），大幅减少跨进程回调；命令响应超时调整为 6000ms，置顶/删除/清空/更新设置先回包再刷新统计。兼容未升级的宿主：首次大页被拒时自动降级回 20 条分页。配套 **OTools 1.1.8**（放宽宿主 data API 分页上限至 200）可获得完整加速效果，旧宿主上仍可正常使用，但分页加速不会生效。
 
 v0.2.2 变化：修复详情内容与复制按钮重叠；移除详情区“Enter 复制 · 方向键切换记录”提示，保留原有快捷键；统计横幅增加关闭按钮，可在“设置 → 外观 → 显示统计横幅”中重新开启，并记住显示状态。状态栏版本号随插件版本更新。
 

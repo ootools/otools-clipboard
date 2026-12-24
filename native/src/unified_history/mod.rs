@@ -13,7 +13,11 @@ use records::{text_record, validate_attachment, Row, MAX_NUMBER};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::{collections::HashSet, path::Path};
+use std::{
+    collections::HashSet,
+    path::Path,
+    sync::atomic::{AtomicUsize, Ordering},
+};
 use uuid::Uuid;
 
 const HISTORY: &str = "clipboard.history.v1";
@@ -28,6 +32,9 @@ pub struct History {
     settings_revision: u64,
     observed: Option<String>,
     import_warning: bool,
+    /// Negotiated host list page cap. Hosts that only allow 20 rows/page reject
+    /// larger pages with invalidRequest; we fall back to 20 once and remember it.
+    page_cap: AtomicUsize,
 }
 
 #[derive(Deserialize)]
@@ -54,6 +61,7 @@ impl History {
             settings_revision: 0,
             observed: None,
             import_warning: false,
+            page_cap: AtomicUsize::new(200),
         };
         this.migrate(root, stopping)?;
         let row = this
@@ -120,6 +128,8 @@ impl History {
     }
 
     fn page(&self, cursor: Option<&str>, limit: usize, full_body: bool) -> Result<Page> {
+        let cap = self.page_cap.load(Ordering::Relaxed);
+        let limit = limit.min(cap);
         let mut request = json!({"method":"list","type":HISTORY,"limit":limit});
         if !full_body {
             request["omitDataFields"] = json!(["text"]);
@@ -127,7 +137,16 @@ impl History {
         if let Some(cursor) = cursor {
             request["cursor"] = json!(cursor);
         }
-        serde_json::from_value(self.host.call(request)?).map_err(|_| "invalidHistoryRecord".into())
+        let reply = match self.host.call(request.clone()) {
+            Ok(reply) => reply,
+            Err(error) if error == "invalidRequest" && cap > 20 => {
+                self.page_cap.store(20, Ordering::Relaxed);
+                request["limit"] = json!(20);
+                self.host.call(request)?
+            }
+            Err(error) => return Err(error),
+        };
+        serde_json::from_value(reply).map_err(|_| "invalidHistoryRecord".into())
     }
 
     fn visit<T>(
@@ -140,8 +159,12 @@ impl History {
                 let mut output = Vec::new();
                 let mut cursor = None::<String>;
                 let mut seen = HashSet::new();
+                // Host native data API allows up to 200 rows/page. Omitting text
+                // keeps each 200-row page small, so cut round-trips ~10x; full
+                // body pages carry text and stay at 20 to bound response size.
+                let page_size = if full_body { 20 } else { 200 };
                 loop {
-                    let page = self.page(cursor.as_deref(), 20, full_body)?;
+                    let page = self.page(cursor.as_deref(), page_size, full_body)?;
                     for value in page.items {
                         if let Some(item) = select(Row::decode(value, None)?)? {
                             output.push(item);

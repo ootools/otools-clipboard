@@ -373,3 +373,28 @@ fn metadata_operations_omit_full_text_but_search_still_matches_after_preview() {
     );
     assert!(calls().1 > before.1);
 }
+
+#[test]
+fn large_page_is_negotiated_down_when_host_caps_list_at_20() {
+    let root = TempDir::new().unwrap();
+    let (token, client) = host();
+    brokers().lock().unwrap().get_mut(&token).unwrap().max_list_limit = Some(20);
+    let mut history = History::open(client, root.path()).unwrap();
+    assert!(history.capture(text("legacy host row"), NOW).unwrap());
+    assert_eq!(
+        history.command("clipboard_list", json!({}), NOW).unwrap()["total"],
+        1
+    );
+    let state = brokers().lock().unwrap();
+    let limits = &state.get(&token).unwrap().list_limits;
+    assert!(limits.contains(&200), "should try the larger 200-row page first");
+    assert!(
+        limits.iter().all(|limit| *limit == 200 || *limit == 20),
+        "only the negotiated 200/20 page sizes should be used"
+    );
+    let first_20 = limits.iter().position(|limit| *limit == 20).unwrap();
+    assert!(
+        limits[first_20..].iter().all(|limit| *limit == 20),
+        "once negotiated down, no later request may use 200"
+    );
+}

@@ -15,7 +15,10 @@ use std::sync::{
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-const COMMAND_TIMEOUT: Duration = Duration::from_millis(1700);
+// A full history scan can require many host-data round trips when the store holds
+// hundreds of records. Keep the queue bounded, but do not make ordinary UI commands
+// fail while a valid scan is still in progress.
+const COMMAND_TIMEOUT: Duration = Duration::from_millis(6000);
 const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(60);
 const HISTORY_POLL_INTERVAL: Duration = Duration::from_secs(3);
 
@@ -842,43 +845,53 @@ fn storage_worker(
                 } else {
                     guarded(|| store.command(&command.method, command.payload, unix_millis()))
                 };
-                let changed = result.is_ok()
-                    && matches!(
-                        command.method.as_str(),
-                        "clipboard_set_pinned"
-                            | "clipboard_delete"
-                            | "clipboard_clear"
-                            | "clipboard_update_settings"
-                    );
+                let mutating = matches!(
+                    command.method.as_str(),
+                    "clipboard_set_pinned"
+                        | "clipboard_delete"
+                        | "clipboard_clear"
+                        | "clipboard_update_settings"
+                );
+                let changed = result.is_ok() && mutating;
+                let refresh_error = result
+                    .as_ref()
+                    .err()
+                    .filter(|error| {
+                        !matches!(
+                            error.as_str(),
+                            "notFound"
+                                | "invalidId"
+                                | "invalidPayload"
+                                | "invalidFilter"
+                                | "queryTooLarge"
+                                | "invalidSettings"
+                                | "notImage"
+                                | "unknownMethod"
+                        )
+                    })
+                    .cloned();
+                // A mutation refreshes live statistics by scanning every history row.
+                // Acknowledge the caller before that bookkeeping so a slow scan cannot
+                // turn a committed write into a client-visible timeout. Read commands
+                // do not scan stats, so their reply can remain after the cheap refresh.
+                if mutating {
+                    let _ = command.response.send(result.clone());
+                }
                 // Poll itself must not generate a new status invalidation.
                 if command.method != "poll_events" {
                     refresh(
                         &store,
                         &shared,
                         &admission,
-                        result
-                            .as_ref()
-                            .err()
-                            .filter(|error| {
-                                !matches!(
-                                    error.as_str(),
-                                    "notFound"
-                                        | "invalidId"
-                                        | "invalidPayload"
-                                        | "invalidFilter"
-                                        | "queryTooLarge"
-                                        | "invalidSettings"
-                                        | "notImage"
-                                        | "unknownMethod"
-                                )
-                            })
-                            .cloned(),
+                        refresh_error,
                         changed,
                         command.pause_epoch,
                         changed,
                     );
                 }
-                let _ = command.response.send(result);
+                if !mutating {
+                    let _ = command.response.send(result);
+                }
             }
             Some(Work::Stop(sender)) => {
                 let result = guarded(|| store.flush()).map(|_| json!({"stopped":true}));
